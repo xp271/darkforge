@@ -63,6 +63,7 @@ OURS = {
     twin.TEXT: ('MENU_FL_Talk', None),                  # 双子老妪
     runebank.TEXT: ('MENU_FL_BuySell', None),           # 卢恩银行（赐福主菜单，「升级」后面）
     80000000: ('MENU_FL_40191_Coliseum', None),         # 头目复活（VINS 的文字；石棺图标原版是「从追忆获得力量」的）
+    79920000: ('MENU_FL_Armor_40171', None),          # 装备组合（Grace Loadouts）
 }
 # 「暗黑重铸」子菜单（esdutil.register 登记的功能名 → 图标；没列的用空白占位）
 FORGE_ICONS = {

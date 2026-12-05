@@ -25,7 +25,7 @@ from .core import Rec, host, write_err, write_head, write_ok, write_player, writ
 from .gamepath import ls, ps_lines, read_all_text, read_lines_utf8
 
 # 一直往后追加的日志（各 DLL 的；YAFSML、随机器的 CrashFix 另算）：超过 2 MB 就挪成 <文件名>.old（Save-RunLogs）
-AppendLogs = ('dark_core\\dark_core.log', 'dark_lock\\dark_lock.log', 'dark_sell\\dark_sell.log', 'dark_slot\\dark_slot.log', 'dark_wings\\dark_wings.log')
+AppendLogs = ('dark_core\\dark_core.log', 'dark_lock\\dark_lock.log', 'dark_sell\\dark_sell.log', 'dark_slot\\dark_slot.log', 'dark_wings\\dark_wings.log','grace_loadouts\\grace_loadouts.log')
 # 联机 · 无敌人随机固定用的重随种子（两个人的游戏数据要一样；敌人随机用随机器的种子。coop.get_coop_seed 用）
 CoopVanillaSeed = 20261102
 
@@ -226,7 +226,12 @@ def get_user_dll_lines(ctx):
         used.add(k.casefold())
         # 敌人信息 mod 晚 3 秒再加载（YAFSML 自带的示例也是 delay）：启动头几秒 dark_ui、ErdTools、幻化插件都在装钩子，
         # 装钩子时会把进程里别的线程都停一下，错开免得撞在一起（崩溃风险审查 2026-11-19 第 14 条）
-        cond = '|delay,3000' if fnmatch.fnmatchcase(name.lower(), 'souls_vision*.dll') else ''
+        if fnmatch.fnmatchcase(name.lower(), 'souls_vision*.dll'):
+            cond = '|delay,3000'
+        elif fnmatch.fnmatchcase(name.lower(), 'grace_loadouts*.dll'):
+            cond = '|delay,5000'
+        else:
+            cond = ''        
         lines.append(k + '=..\\dll\\' + rel + cond)
     if not lines:
         return ''
