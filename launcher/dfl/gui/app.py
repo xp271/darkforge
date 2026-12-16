@@ -1692,6 +1692,12 @@ class App:
             self.startup()
         elif a == '_startup':
             self.startup()
+        elif a == 'vaultSale':
+            from .. import vault
+            self.send({'type': 'vaultSaleResult', **vault.stage_sale(self.ctx, m)})
+        elif a == 'vaultInventory':
+            from .. import vault
+            self.send({'type': 'vaultInventory', **vault.refresh(self.ctx, m.get('profile'))})
         elif a == 'changelog':
             self.send_changelog()
         elif a == 'launch':

@@ -9,7 +9,7 @@
 见 dev\\event_flags\\说明.md）。
 确认框里的预计件数 / 卢恩：固定长度的占位「〔#S<序号，0~9 / A~N 一位> …〕」（英文用 [ ]），dark_sell 坐在赐福点时每半秒按背包、木箱现状算好
 「预计卖出 N 件，约 R 卢恩」交给 dark_core 的取文字钩子（msghook.rs），游戏取这段文字时换掉占位；没装 DLL 就显示占位里的提示"""
-from .esdutil import ALWAYS, DIALOG_WAIT, MENU_WAIT, flag_is_on, register, i32, menu_parts, menu_pick
+from .esdutil import STATE_TIME_OVER_1, flag_is_off, ALWAYS, DIALOG_WAIT, MENU_WAIT, flag_is_on, register, i32, menu_parts, menu_pick
 
 OPTION, TEXT, CAT_TEXT, DONE_TEXT, MISSING_TEXT = 34, 80090110, 80090111, 80090115, 80090116
 TIER_TEXT, DESC_TEXT = 80090117, 80090121          # 档位名 4 个、背包的确认框 12 个（类别 × 4 + 档位）
@@ -52,15 +52,51 @@ def field(i, lang):
     return '[' + body + ' ' * (FIELD_LEN['en'] - 2 - len(body)) + ']'
 
 
+# 与 dark_sell/src/vault.rs 同步；第八项与原有 24 种批售完全分开。
+V_PRE, V_GO, V_OK, V_CANCEL, V_LOCK, V_ALLOW = range(92792, 92798)
+V_TITLE, V_ASK, V_WARN, V_ERROR, V_DONE = range(80090540, 80090545)
+
+
+def vault_menu(st, conf_call, yes, no):
+    def setf(flag, value):
+        return {'bank': 1, 'id': 11, 'args': [i32(flag), i32(value)]}
+
+    def to(target, condition=ALWAYS):
+        return {'target': target, 'eval': condition, 'pass': [], 'sub': []}
+
+    def state(idx, commands, *conditions):
+        st[idx] = {'entry': commands, 'conds': list(conditions), 'exit': [], 'while': []}
+
+    def ask(text):
+        return dict(conf_call, args=[i32(text)])
+
+    def note(text):
+        return {'bank': 1, 'id': 17, 'args': [i32(7), i32(text), i32(1), i32(0), i32(1)]}
+
+    clear = [setf(f, 0) for f in (V_OK, V_LOCK, V_ALLOW, V_PRE, V_GO, V_CANCEL)]
+    state(600, clear + [setf(V_PRE, 1)], to(601, flag_is_off(V_PRE)), to(610, STATE_TIME_OVER_1))
+    state(601, [], to(602, flag_is_on(V_OK)), to(610))
+    state(602, [ask(V_ASK)], to(603, yes), to(609, no))
+    state(603, [], to(604, flag_is_on(V_LOCK)), to(605))
+    state(604, [ask(V_WARN)], to(606, yes), to(609, no))
+    for idx, allow in [(605, 0), (606, 1)]:
+        state(idx, [setf(V_OK, 0), setf(V_ALLOW, allow), setf(V_GO, 1)],
+              to(607, flag_is_off(V_GO)), to(610, STATE_TIME_OVER_1))
+    state(607, [], to(608, flag_is_on(V_OK)), to(610))
+    state(608, clear + [note(V_DONE)], to(0, DIALOG_WAIT))
+    state(609, clear + [setf(V_CANCEL, 1)], to(0))
+    state(610, clear + [setf(V_CANCEL, 1), note(V_ERROR)], to(0, DIALOG_WAIT))
+
+
 def esd(cx, groups):
     if not on(cx):
         return
     p = menu_parts(groups, cx.root)
     add_cmd, conf_call, yes_eval, no_eval, ret, gid = (p[k] for k in ('add_cmd', 'conf_call', 'yes_eval', 'no_eval', 'ret', 'gid'))
     nc, nt = len(CATS), len(TIERS)
-    ncat = nc + 1                      # 第 7 项「出售全部弃置」（没档位，直接确认框）
+    ncat = nc + 2                      # 第 7 项「出售全部弃置」（没档位，直接确认框）
     disc_i = nc * nt                   # 它在确认框 / 标记状态里的序号（24）
-    cat_label = lambda c: DISCARD_CAT_TEXT if c == nc else cat_text(c)
+    cat_label = lambda c: DISCARD_CAT_TEXT if c == nc else V_TITLE if c == nc + 1 else cat_text(c)
     back = dict(add_cmd, args=[i32(99), i32(26000004), i32(-1)])
     show = {'bank': 1, 'id': 10, 'args': [i32(1)]}
     clear = [{'bank': 1, 'id': 12, 'args': []}, {'bank': 1, 'id': 20, 'args': []}]
@@ -69,7 +105,8 @@ def esd(cx, groups):
               'conds': [{'target': 1, 'eval': MENU_WAIT, 'pass': [], 'sub': []}], 'exit': [], 'while': []},
           1: {'entry': [], 'exit': [], 'while': [],
               'conds': [{'target': 100 + c, 'eval': menu_pick(c + 1), 'pass': [], 'sub': []} for c in range(nc)]
-              + [{'target': 200 + disc_i, 'eval': menu_pick(ncat), 'pass': [], 'sub': []}]
+              + [{'target': 200 + disc_i, 'eval': menu_pick(nc + 1), 'pass': [], 'sub': []}]
+              + [{'target': 600, 'eval': menu_pick(ncat), 'pass': [], 'sub': []}]
               + [{'target': 9, 'eval': ALWAYS, 'pass': [], 'sub': []}]},
           9: {'entry': [], 'exit': [], 'while': [], 'conds': [ret]}}
     for c in range(nc):
@@ -107,6 +144,7 @@ def esd(cx, groups):
     st[500 + i] = {'entry': [{'bank': 1, 'id': 11, 'args': [i32(flag), i32(0)]},
                              {'bank': 1, 'id': 17, 'args': [i32(7), i32(MISSING_TEXT), i32(1), i32(0), i32(1)]}],
                    'conds': [{'target': 9, 'eval': DIALOG_WAIT, 'pass': [], 'sub': []}], 'exit': [], 'while': []}
+    vault_menu(st, conf_call, yes_eval, no_eval)
     groups[gid] = st
     register(cx, 'sell', TEXT, gid)          # 收进赐福最上面的「暗黑重铸」（sc/forge.py）
 
@@ -151,4 +189,16 @@ def texts(cx, key):
         out[DISCARD_DESC_TEXT] = ('Sell all gear marked as discarded in your inventory for runes\n'
                                   '(equipped, locked and chest items are kept).\n%s\n\nSell them?'
                                   % field(len(CATS) * len(TIERS), 'en'))
+    if key == 'zh':
+        out[V_TITLE] = '出售木箱勾选装备'
+        out[V_ASK] = '只出售启动器清单中的木箱装备。\n%s\n请在 60 秒内确认。继续吗？' % field(25, key)
+        out[V_WARN] = '清单含锁定装备！\n%s\n确认连同已锁定装备一起卖出？' % field(25, key)
+        out[V_ERROR] = '未全部完成。请核对木箱和卢恩，重新按 F9 并生成清单。'
+        out[V_DONE] = '勾选装备已出售，清单已失效。'
+    else:
+        out[V_TITLE] = 'Sell selected chest gear'
+        out[V_ASK] = 'Only the launcher selection will be sold.\n%s\nConfirm within 60 seconds?' % field(25, key)
+        out[V_WARN] = 'Locked gear included!\n%s\nSell the locked items too?' % field(25, key)
+        out[V_ERROR] = 'Not completed. Check chest and runes, then press F9 and select again.'
+        out[V_DONE] = 'Selected gear sold. List consumed.'
     return {'EventTextForTalk': out}

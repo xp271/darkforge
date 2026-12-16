@@ -366,6 +366,40 @@ fn prune_fresh(map: &mut HashMap<Key, String>) {
 }
 
 fn save_locked(map: &HashMap<Key, String>) {
+    let _ = persist_locked(map);
+}
+
+/// 木箱出售只在成功移除之后传回已售编号。查询返回当前角色的全部锁定键。
+/// # Safety
+/// buf 必须指向 n 个可读写的 u32。查询返回件数，清理成功返回 0，失败返回 -1。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dr_vault_locks_v1(slot: i32, buf: *mut u32, n: usize, sold: u8) -> i32 {
+    if slot < 0 || buf.is_null() || n == 0 || n > 16384 || sold > 1 { return -1; }
+    let ids = unsafe { std::slice::from_raw_parts_mut(buf, n) };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| with_locked(|map| {
+        if sold == 0 {
+            let mut count = 0;
+            for &(s, cat, id) in map.keys() {
+                if s != slot { continue; }
+                if count == n { return -1; }
+                ids[count] = ((cat as u32) << 28) | id;
+                count += 1;
+            }
+            return count as i32;
+        }
+        let mut updated = map.clone();
+        for &raw in ids.iter() {
+            let cat = (raw >> 28) as u8;
+            if cat > 2 { return -1; }
+            updated.remove(&(slot, cat, key_id(cat, raw)));
+        }
+        if !persist_locked(&updated) { return -1; }
+        *map = updated;
+        0
+    }))).unwrap_or(-1)
+}
+
+fn persist_locked(map: &HashMap<Key, String>) -> bool {
     let mut v: Vec<_> = map.iter().collect();
     v.sort_by_key(|(k, _)| **k);
     let mut out = String::from("# 格子\t类别（0 武器 / 1 防具 / 2 护符）\t编号（武器不含强化等级）\t角色名\n");
@@ -380,7 +414,9 @@ fn save_locked(map: &HashMap<Key, String>) {
     let tmp = p.with_extension("txt.tmp");
     if fs::write(&tmp, out).and_then(|_| fs::rename(&tmp, &p)).is_err() {
         log(&format!("锁定名单写不进 {}", p.display()));
+        return false;
     }
+    true
 }
 
 /// 把这个角色（格子 + 角色名）的这把武器从弃置名单删掉（锁定即取消弃置，用户 2026-11-26），返回删了没有。

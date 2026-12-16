@@ -485,6 +485,15 @@ pub(super) struct AshSpec {
 
 static AST: Mutex<Option<AshSt>> = Mutex::new(None);
 
+pub(super) fn vault_text(who: &(i32, String)) -> Option<String> {
+    let guard = AST.try_lock().ok()?;
+    let a = guard.as_ref()?;
+    if a.who.as_ref() != Some(who) {
+        return None;
+    }
+    Some(rec_text(&who.1, &a.recs))
+}
+
 fn save(a: &mut AshSt) {
     let Some(who) = a.who.as_ref() else { return };
     if !crate::who::is_confirmed(who) {
