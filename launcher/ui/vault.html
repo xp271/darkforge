@@ -1,0 +1,66 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>暗黑重铸 · 木箱装备库</title>
+<style>
+*{box-sizing:border-box}body{background:#101719;color:#e7efee;font:15px/1.65 "Microsoft Yahei",sans-serif;margin:24px auto;padding:0 20px;max-width:1170px}h1{font:600 28px serif;margin:8px 0}small,p,summary{color:#a4bbbc}b,h1{color:#ecc989}button,select,input,.file{background:#203033;color:inherit;border:1px solid #405458;border-radius:7px;padding:7px 10px;font:inherit;margin:3px;cursor:pointer}button:hover,.file:hover,.on{background:#345550;border-color:#7cd4bc}input[type=file]{display:none}input[type=search]{width:min(100%,400px)}section,article{background:#182326;padding:14px;border:1px solid #2b3e43;border-radius:10px;margin:10px 0}#results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,455px),1fr));gap:12px}article{margin:0}strong{color:#87e5bb}em{font-style:normal;color:#7bd9fa}.r3{color:#ffcb6f}.r2{color:#d19cff}.r1{color:#86bfff}summary{cursor:pointer}aside{position:sticky;top:0;background:#101719;padding:8px 0;z-index:2}#status{color:#ecc989}article div{border-top:1px solid #314042;padding:5px 0}article button{float:right}#skills{max-height:158px;overflow:auto}.hit{background:#213936}details{overflow-wrap:anywhere}input[type=number]{width:85px}
+article small{white-space:pre-line}</style>
+
+<style>button:disabled{opacity:.46;cursor:default}#error{color:#ffac91}aside{border-bottom:1px solid #435758}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,455px),1fr));gap:12px}#list p{margin:6px 0}#chips{max-height:128px;overflow:auto}#actions{border:1px solid #9e7557}input[type=search]{width:min(350px,90%)}.file{display:inline-block}details{margin:8px 0}#tabs button{font-weight:bold}#summary{white-space:pre-line}@media(max-width:700px){aside{position:static}}</style>
+<style>
+body{background:#14120f;color:#eee6d7;margin:16px auto;font-size:14px}
+button,.file,select,input{background:#29251f;color:#f4e7ce;border-color:#615138}
+button:hover,.file:hover,.on,button.on{background:#c8a45e;color:#14120f}
+section,article,aside{background:#1d1a16;border-color:#514534}
+small,summary,#summary{color:#d2c4ae}b,#count{color:#ddba75}
+aside{top:0;z-index:2}input[type=checkbox]{accent-color:#ddba75}
+</style>
+<style>
+#read{font-weight:600;background:#d9b474;color:#19140e;padding:9px 24px}
+#summary{margin:10px 0 0}#tabs{display:flex;flex-wrap:wrap;gap:6px}
+#list article{overflow-wrap:anywhere} #list em{color:#f4ce82}
+#list details{font-size:13px}details summary{cursor:pointer}
+[hidden]{display:none!important}#q{max-width:100%}
+</style>
+<section>
+<button id="read">刷新木箱</button>
+<select id="profile" hidden aria-label="旧版角色"></select>
+<small>游戏内按 F9，再点刷新。刷新后清空勾选。仅游戏内确认后结算。</small>
+<p id="summary">等待库存快照</p><div id="issues"></div><div id="error" role="alert"></div>
+<details><summary>手动导入与本地快照</summary>
+<label class=file>手动选择库存<input id=inv type=file accept=".txt"></label>
+<label class=file>选择同期角色配方（可多选）<input id=recipes type=file multiple accept=".txt"></label>
+<label class=file>更新内置名称（可选）<input id=defs type=file multiple accept=".txt"></label>
+<button id=save>保存快照</button><button id=load>读取快照</button><button id=wipe>删除本地快照</button>
+<p>旧版 inventory.txt 不记录角色。请核对单机或联机、槽位和角色名，手动导入时先选库存，再选同一角色的 items_N.txt 和 ashes_N.txt。F9 不会强制保存磁盘配方。名称和词条参考 0.10.22，新版本可能有差异。</p></details>
+<details><summary>优质护甲怎么算？</summary>
+内置推荐：使用 0.10.22 版预先标记的 146 种护甲底材，不对当前装备重新打分。<br>减伤排名：仅在定义文件提供完整数据时使用。以同部位、重量相差不超过 1.0 的所有底材为比较组，包含自身。取普通物理、斩击、打击、突刺、魔力、火、雷、圣八项基础减伤率的算术平均，每项等权。按平均值从高到低排名，前 20%（人数向上取整，同分同名次）标为优质。少于 5 件不评级。以重随导出的四位小数为准，不计词条、随机防御倍率、韧性和异常抗性。例：同组 12 件，前 3 名达标。
+</details>
+<details><summary>筛选说明</summary>传说筛选包含幽影之地传说。数量按防具前后缀、护符词条、骨灰效果（含集结）或武器效果（含强攻，不含战技和补正）统计。Roll 取匹配词条中最高的数值百分位，限定范围后不显示无数值项。其他物品按木箱格数统计，含战灰、箭矢和普通道具。</details>
+</section>
+<div id="tabs"></div>
+<aside>
+<input type=search id=q placeholder="词条、底子、战技、效果、编号，空格分隔"><select id=mode><option>任一匹配</option><option>全部匹配</option></select>
+<select id=tier><option value="">全部品质</option><option>传说</option><option>史诗</option><option>稀有</option><option>普通</option></select>
+<select id=slot><option value="">全部部位</option><option>头</option><option>身</option><option>手</option><option>腿</option></select>
+<label>词条数 <select id="affCount"><option value="">不限</option><option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option></select></label>
+<select id="assault" aria-label="武器强攻"><option value="">强攻不限</option><option value="yes">有强攻武器</option><option value="no">无强攻武器</option></select>
+<select id=sort><option>高 Roll 优先</option><option>低 Roll 优先</option><option>高品质优先</option><option>低重量优先</option><option>导出顺序</option></select><br>
+<label>Roll 下限 <input id=min type=number min=0 max=100 placeholder="不限"></label><label>上限 <input id=max type=number min=0 max=100 placeholder="不限"></label>
+<label><span id="ratingMode">优质护甲（内置推荐）</span> <select id="best"><option value="">不限</option><option value="yes">是</option><option value="no">否</option></select></label> <label><input id=only type=checkbox>仅看勾选</label>
+<button id=reset>重置条件</button><button id=pick>勾选全部结果</button><button id=clear>清空勾选</button>
+<div><b id=count></b>　<button id=csv>导出勾选明细</button> <button id="sale" disabled>核对出售清单</button>
+<div id="saleNote" role="status"></div></div></aside>
+<div id=list></div><button id=more hidden>继续显示</button>
+<style>
+#saleReview{margin:auto;width:min(700px,94vw);max-height:90vh;border:1px solid #c8a45e;background:#191714;color:#eee6d7;padding:22px}
+#saleReview::backdrop{background:#000b}#saleList{max-height:40vh;overflow:auto;padding:12px;background:#100f0d}
+#saleList b{display:block;margin:8px 0}#saleNote,#saleWarning,#saleAll{color:#ffc38a}
+</style>
+<dialog id="saleReview">
+<b>核对木箱出售清单</b><p id="saleSummary"></p><div id="saleList"></div>
+<p>清单仅限本次 F9，10 分钟内有效。请在赐福选择「出售木箱勾选装备」，核对件数和卢恩后再确认。再次按 F9 作废。</p>
+<div id="saleButtons"><button id="saleNormal"></button><button id="saleAll"></button></div>
+<div id="saleWarning" hidden>清单包含已锁定装备。确认后这些装备也会列入出售，游戏里还会再询问一次。<br><button id="saleConfirm"></button></div>
+<button id="saleClose">取消</button>
+</dialog>
+<script src="js/vault-data.js"></script>
+<script src="js/vault-filter.js"></script>
+<script src="js/vault-sale.js"></script>

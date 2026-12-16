@@ -44,6 +44,7 @@
       <button class="tab on" data-tab="status">状态</button>
       <button class="tab" data-tab="log">运行日志</button>
       <button class="tab" data-tab="news">更新日志</button>
+      <button class="link" id="vaultOpen">木箱筛选</button>
       <!-- 导出诊断包（用户 2026-11-16「启动器上找个位置加一下」）：和「工具与设置」→「帮助与排查」里的是同一个 -->
       <button class="link tabs-act" id="btnDiag" data-tool="导出诊断包" data-tip="出问题时点这里：把日志、配置、游戏版本和崩溃记录打成一个 zip 放到桌面，发给帮你排查的人（不含存档）">导出诊断包</button>
     </div>
@@ -96,9 +97,16 @@
   <div class="tip hide" id="tip"></div>
 </div>
 </div>
+<dialog id="vaultPanel" style="margin:auto;width:96vw;height:94vh;max-width:none;max-height:none;background:var(--bg);border:1px solid var(--line-hi);padding:0;color:var(--gold-hi)">
+  <div style="display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 20px">
+    <b>木箱筛选　 /　 只读分析</b><button class="link" id="vaultClose">返回启动器　×</button>
+  </div>
+  <iframe title="木箱装备库" id="vaultFrame" style="display:block;width:100%;height:calc(100% - 44px);border:0"></iframe>
+</dialog>
 <script src="js/layers.js"></script>
 <script src="js/bridge.js"></script>
 <script src="js/smoke.js"></script>
 <script src="js/df.js"></script>
+<script src="js/vault.js"></script>
 </body>
 </html>

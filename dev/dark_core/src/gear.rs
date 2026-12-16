@@ -40,6 +40,46 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use crate::{dir, log};
 
 mod ashes;
+
+/// 只查询被锁定隐藏的原价。物品仍然保持锁定。
+#[unsafe(no_mangle)]
+pub extern "C" fn dr_vault_price_v1(cat: u32, base: u32) -> i32 {
+    let Ok(g) = ST.try_lock() else { return -1 };
+    g.as_ref().and_then(|st| st.unsell.get(&(cat as usize, base))).copied().unwrap_or(-1)
+}
+
+/// F9 的只读快照。同步回调只复制 UTF-8，不跨 DLL 释放内存。
+/// # Safety
+/// emit 和 context 必须在本次调用期间有效，回调不得保留数据指针。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dr_vault_v1(
+    context: *mut std::ffi::c_void,
+    emit: unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, usize),
+) -> u8 {
+    let snapshot = std::panic::catch_unwind(|| {
+        let who = crate::who::confirmed()?;
+        if who.0 < 0 || who.1.chars().any(char::is_control) {
+            return None;
+        }
+        let items = {
+            let guard = ST.try_lock().ok()?;
+            let st = guard.as_ref()?;
+            if st.who.as_ref() != Some(&who) {
+                return None;
+            }
+            rec_text(&who.1, &st.recs, &[], &[])
+        };
+        let ashes = ashes::vault_text(&who)?;
+        if !crate::who::is_confirmed(&who) {
+            return None;
+        }
+        let coop = crate::coop::ersc_loaded() as u8;
+        Some(format!("## vault-v1\t{coop}\t{}\t{}\n## items\n{items}## ashes\n{ashes}## end-vault\n", who.0, who.1))
+    });
+    let Ok(Some(text)) = snapshot else { return 0 };
+    unsafe { emit(context, text.as_ptr(), text.len()) };
+    1
+}
 mod batch;
 mod deathloss;
 mod devgive;

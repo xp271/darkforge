@@ -890,7 +890,9 @@ def bases(ctx, lib):
         zh, en = nm('zh', 'ProtectorName', i), nm('en', 'ProtectorName', i)
         if s > 3 or not zh or not en or 'ERROR' in en:
             continue
-        pb.append({'slot': s, 'id': i, 'weight': g(pl, row, 'weight'), 'zh': zh, 'en': en})
+        cuts = [g(pl, row, kind + 'DamageCutRate') for kind in
+                ('neutral', 'slash', 'blow', 'thrust', 'magic', 'fire', 'thunder', 'dark')]
+        pb.append({'defence': 100 * (1 - sum(cuts) / len(cuts)), 'slot': s, 'id': i, 'weight': g(pl, row, 'weight'), 'zh': zh, 'en': en})
     return wb, pb, nm
 
 
@@ -1055,7 +1057,8 @@ def write_def(ctx, path):
         L.append('wbase\t%d\t%d\t%d\t%d\t%s\t%s' % (b['type'], b['id'], b['var'], b['elem'], esc(b['zh']), esc(b['en'])))
         n_w[b['type']] += 1
     for b in pb:
-        L.append('pbase\t%d\t%d\t%s\t%s' % (b['slot'], b['id'], esc(b['zh']), esc(b['en'])))
+        L.append('pbase\t%d\t%d\t%s\t%s\t%.1f\t%.4f' %
+                 (b['slot'], b['id'], esc(b['zh']), esc(b['en']), b['weight'], b['defence']))
         n_p[b['slot']] += 1
     # 武器
     scal, scal_note = weapon_scaling(ctx, wt)

@@ -35,6 +35,7 @@
 //! 认 eldenring.exe 2.7.1.0（1.17.1）和 2.7.2.0（1.17.2）（地址表在 ../vendor 的 fromsoftware-rs 副本里）；
 //! 别的版本什么都不做，只在 dark_sell.log 里记一行。
 
+mod vault;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::fs;
@@ -351,7 +352,39 @@ fn dump_list(out: &mut String, name: &str, inv: &EquipInventoryData, equipped: &
     (n, gear)
 }
 
+// 只在 F9 查询。没有新版 dark_core 时保留原来的排查导出。
+fn vault_text(pgd: &PlayerGameData) -> Option<String> {
+    use std::ffi::c_void;
+    type Emit = unsafe extern "C" fn(*mut c_void, *const u8, usize);
+    type Export = unsafe extern "C" fn(*mut c_void, Emit) -> u8;
+    unsafe extern "C" fn copy(ctx: *mut c_void, bytes: *const u8, size: usize) {
+        if size == 0 || size > 3 * 1024 * 1024 || bytes.is_null() || ctx.is_null() {
+            return;
+        }
+        let data = unsafe { std::slice::from_raw_parts(bytes, size) };
+        if let Ok(s) = std::str::from_utf8(data) {
+            unsafe { &mut *ctx.cast::<String>() }.push_str(s);
+        }
+    }
+    let module = unsafe { GetModuleHandleW(windows::core::w!("dark_core.dll")) }.ok()?;
+    let addr = unsafe { GetProcAddress(module, windows::core::s!("dr_vault_v1")) }? as usize;
+    let export = unsafe { std::mem::transmute::<usize, Export>(addr) };
+    let mut text = String::new();
+    let ok = unsafe { export((&mut text as *mut String).cast(), copy) };
+    let slot = unsafe { GameMan::instance() }.ok()?.save_slot;
+    let n = pgd.character_name.iter().position(|&c| c == 0).unwrap_or(pgd.character_name.len());
+    let name = String::from_utf16_lossy(&pgd.character_name[..n]);
+    let coop = ersc_loaded() as u8;
+    let expected = format!("## vault-v1\t{coop}\t{slot}\t{name}");
+    if ok == 1 && pgd.level > 0 && text.lines().next() == Some(expected.as_str()) {
+        Some(text)
+    } else {
+        Some(String::from("## vault-unavailable\n"))
+    }
+}
+
 fn dump() {
+    vault::clear();
     let Ok(gdm) = (unsafe { GameDataMan::instance() }) else {
         log("F9：还没进存档（GameDataMan 不在）");
         return;
@@ -363,12 +396,18 @@ fn dump() {
     let _ = writeln!(out, "装备中（raw）：{:x?}", equipped);
     let _ = writeln!(out, "装备格子序号：{:?}", pgd.equipment.equipment_item_idx_list);
     let (n1, g1) = dump_list(&mut out, "背包", &pgd.equipment.equip_inventory_data, &equipped);
+    let chest_start = out.len();
     let (n2, g2) = match &pgd.storage {
         Some(st) => dump_list(&mut out, "仓库", st, &[]),
         None => (0, 0),
     };
     let path = dir().join("inventory.txt");
-    match fs::write(&path, out) {
+    if let Some(snapshot) = vault_text(pgd) {
+        out.push_str(&snapshot);
+    }
+    vault::capture(&mut out, chest_start);
+    let tmp = path.with_extension("vault.tmp");
+    match fs::write(&tmp, out).and_then(|_| fs::rename(&tmp, &path)) {
         Ok(_) => log(&format!("F9：背包 {n1} 格（装备类 {g1}），仓库 {n2} 格（装备类 {g2}）→ {}", path.display())),
         Err(e) => log(&format!("F9：写文件失败 {e}")),
     }
@@ -938,6 +977,7 @@ fn poll_sell() {
     let in_save = unsafe { GameDataMan::instance() }.map(|g| g.main_player_game_data.level != 0).unwrap_or(false);
     let frames = if in_save { INGAME_FRAMES.fetch_add(1, Ordering::Relaxed).saturating_add(1) } else { 0 };
     if !in_save {
+        vault::clear();
         INGAME_FRAMES.store(0, Ordering::Relaxed);
         return;
     }
@@ -952,6 +992,29 @@ fn poll_sell() {
     let lit: Vec<usize> = (0..COMBOS).filter(|&i| flags.virtual_memory_flag.get_flag(SELL_FLAGS[i])).collect();
     // 「出售全部弃置」是单独的标记（sc/sell.py 第 7 项），和 24 个组合一样按「一次只亮一个」处理
     let disc = flags.virtual_memory_flag.get_flag(SELL_DISCARD_FLAG);
+    let vm = &mut flags.virtual_memory_flag;
+    let prepare = vm.get_flag(vault::PREVIEW);
+    let commit = vm.get_flag(vault::COMMIT);
+    let cancel = vm.get_flag(vault::CANCEL);
+    if prepare || commit || cancel {
+        for flag in [vault::PREVIEW, vault::COMMIT, vault::CANCEL, vault::OK, vault::LOCKED] {
+            vm.set_flag(flag, false);
+        }
+        let explicit = vm.get_flag(vault::ALLOW);
+        vm.set_flag(vault::ALLOW, false);
+        if cancel || prepare == commit || !lit.is_empty() || disc || frames <= SELL_SETTLE_FRAMES
+            || !at_grace(player_anim()) || ersc_loaded() {
+            for &i in &lit { vm.set_flag(SELL_FLAGS[i], false); }
+            if disc { vm.set_flag(SELL_DISCARD_FLAG, false); }
+            vault::clear();
+            return;
+        }
+        if let Some(locked) = vault::handle(commit, explicit) {
+            vm.set_flag(vault::LOCKED, locked);
+            vm.set_flag(vault::OK, true);
+        }
+        return;
+    }
     if lit.is_empty() && !disc {
         return;
     }
